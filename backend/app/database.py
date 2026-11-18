@@ -1,9 +1,8 @@
-from pathlib import Path
 import json
 import sqlite3
+from pathlib import Path
 
 from .models import CostRecord, Finding, ResourceRecord
-
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS costs (
@@ -42,6 +41,9 @@ class Repository:
 
     def replace_snapshot(self, costs: list[CostRecord], resources: list[ResourceRecord], findings: list[Finding]) -> None:
         with self.connect() as connection:
+            connection.execute("DELETE FROM costs")
+            connection.execute("DELETE FROM resources")
+            connection.execute("DELETE FROM findings")
             connection.executemany(
                 """INSERT OR REPLACE INTO costs (usage_date, service, amount, account_id, region)
                    VALUES (?, ?, ?, ?, ?)""",
@@ -89,25 +91,27 @@ class PostgresRepository:
         return psycopg.connect(self.database_url, row_factory=dict_row)
 
     def replace_snapshot(self, costs: list[CostRecord], resources: list[ResourceRecord], findings: list[Finding]) -> None:
-        with self.connect() as connection:
-            with connection.cursor() as cursor:
-                cursor.executemany(
-                    """INSERT INTO costs (usage_date, service, amount, account_id, region)
-                       VALUES (%s, %s, %s, %s, %s)
-                       ON CONFLICT (usage_date, service, account_id, region)
-                       DO UPDATE SET amount = EXCLUDED.amount""",
-                    [(str(item.date), item.service, item.amount, item.account_id, item.region) for item in costs],
-                )
-                cursor.executemany(
-                    """INSERT INTO resources (resource_id, payload, collected_at) VALUES (%s, %s, %s)
-                       ON CONFLICT (resource_id) DO UPDATE SET payload = EXCLUDED.payload, collected_at = EXCLUDED.collected_at""",
-                    [(item.resource_id, item.model_dump_json(), item.collected_at.isoformat()) for item in resources],
-                )
-                cursor.executemany(
-                    """INSERT INTO findings (finding_id, payload, status, detected_at) VALUES (%s, %s, %s, %s)
-                       ON CONFLICT (finding_id) DO UPDATE SET payload = EXCLUDED.payload, status = EXCLUDED.status, detected_at = EXCLUDED.detected_at""",
-                    [(item.id, item.model_dump_json(), item.status, item.detected_at.isoformat()) for item in findings],
-                )
+        with self.connect() as connection, connection.cursor() as cursor:
+            cursor.execute("DELETE FROM costs")
+            cursor.execute("DELETE FROM resources")
+            cursor.execute("DELETE FROM findings")
+            cursor.executemany(
+                """INSERT INTO costs (usage_date, service, amount, account_id, region)
+                   VALUES (%s, %s, %s, %s, %s)
+                   ON CONFLICT (usage_date, service, account_id, region)
+                   DO UPDATE SET amount = EXCLUDED.amount""",
+                [(str(item.date), item.service, item.amount, item.account_id, item.region) for item in costs],
+            )
+            cursor.executemany(
+                """INSERT INTO resources (resource_id, payload, collected_at) VALUES (%s, %s, %s)
+                   ON CONFLICT (resource_id) DO UPDATE SET payload = EXCLUDED.payload, collected_at = EXCLUDED.collected_at""",
+                [(item.resource_id, item.model_dump_json(), item.collected_at.isoformat()) for item in resources],
+            )
+            cursor.executemany(
+                """INSERT INTO findings (finding_id, payload, status, detected_at) VALUES (%s, %s, %s, %s)
+                   ON CONFLICT (finding_id) DO UPDATE SET payload = EXCLUDED.payload, status = EXCLUDED.status, detected_at = EXCLUDED.detected_at""",
+                [(item.id, item.model_dump_json(), item.status, item.detected_at.isoformat()) for item in findings],
+            )
 
     def list_costs(self) -> list[CostRecord]:
         with self.connect() as connection:
