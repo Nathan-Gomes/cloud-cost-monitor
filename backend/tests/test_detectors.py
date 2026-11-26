@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from app.detectors import detect_cost_spikes, detect_resource_findings
 from app.models import CostRecord, ResourceRecord
@@ -155,3 +155,32 @@ def test_cost_spike_requires_eight_distinct_days():
         )
 
     assert detect_cost_spikes(costs) == []
+
+
+def test_cost_spike_does_not_borrow_older_history_when_recent_days_are_sparse():
+    latest = date(2026, 10, 1)
+    costs = [
+        CostRecord(date=latest - timedelta(days=days_ago), service="Amazon S3", amount=10)
+        for days_ago in (1, 2, 3, 4, 5, 6, 15, 30, 60)
+    ]
+    costs.append(CostRecord(date=latest, service="Amazon S3", amount=40))
+
+    assert detect_cost_spikes(costs) == []
+
+
+def test_cost_spike_includes_day_fourteen_and_excludes_older_days():
+    latest = date(2026, 10, 1)
+    costs = [
+        CostRecord(date=latest - timedelta(days=days_ago), service="Amazon S3", amount=10)
+        for days_ago in (1, 3, 5, 7, 9, 11, 14)
+    ]
+    costs.extend(
+        CostRecord(date=latest - timedelta(days=days_ago), service="Amazon S3", amount=100)
+        for days_ago in range(15, 22)
+    )
+    costs.append(CostRecord(date=latest, service="Amazon S3", amount=40))
+
+    findings = detect_cost_spikes(costs)
+
+    assert len(findings) == 1
+    assert findings[0].monthly_impact == 900

@@ -1,5 +1,5 @@
 from collections import defaultdict
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from hashlib import sha1
 from statistics import median
 
@@ -122,11 +122,17 @@ def detect_cost_spikes(
     findings: list[Finding] = []
     now = datetime.now(timezone.utc)
     for service, daily_amounts in daily_by_service.items():
-        ordered = sorted(daily_amounts.items())
-        if len(ordered) < 8:
+        latest_date = max(daily_amounts)
+        latest_amount = daily_amounts[latest_date]
+        window_start = latest_date - timedelta(days=14)
+        baseline_amounts = [
+            amount
+            for day, amount in daily_amounts.items()
+            if window_start <= day < latest_date
+        ]
+        if len(baseline_amounts) < 7:
             continue
-        latest_date, latest_amount = ordered[-1]
-        baseline = median(amount for _, amount in ordered[-15:-1])
+        baseline = median(baseline_amounts)
         if baseline <= 0:
             continue
         increase_pct = ((latest_amount - baseline) / baseline) * 100

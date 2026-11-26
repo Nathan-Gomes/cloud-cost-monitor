@@ -17,7 +17,7 @@
 | Rightsizing candidate | Fourteen-day utilization and monthly cost | Utilization below 20%, cost at least $100 | 40% of monthly run rate |
 | Unattached storage | EBS attachment state and age | Volume is `available` | Full monthly storage cost |
 | Stale snapshot | Snapshot age and retention tag | Older than 90 days without retention | Full monthly snapshot cost |
-| Cost spike | Latest completed daily spend versus trailing median | At least 35% and $20 monthly impact | Daily excess multiplied by 30 |
+| Cost spike | Latest recorded daily spend versus the median of at least seven recorded days in the preceding 14 calendar days | At least 35% and $20 monthly impact | Daily excess multiplied by 30 |
 
 All recommendations require human review. The application does not stop, resize, or delete cloud resources.
 
